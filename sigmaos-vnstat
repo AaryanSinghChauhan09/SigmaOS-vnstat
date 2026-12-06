@@ -34,14 +34,20 @@ EOF
 pick_iface() {
     local i="${1:-$IFACE}"
     if [[ -z "$i" ]]; then
-        i=$(awk -F: 'NR>2 {n=$1; gsub(/ /,"",n); if (n != "lo" && n !~ /^(sit|ip6|docker|veth|br-|virbr)/) {print n; exit}}' "$PROC_NET" 2>/dev/null)
+        # Pick the busiest non-virtual interface (unplugged NICs read 0)
+        i=$(awk -F: 'NR>2 {
+            n=$1; gsub(/^ +| +$/,"",n)
+            if (n=="lo" || n ~ /^(sit|ip6|docker|veth|br-|virbr|tun|tap)/) next
+            v=$2; gsub(/^ +/,"",v); split(v,a," ")
+            tot=a[1]+a[9]; if (tot>best) {best=tot; name=n}
+        } END {print name}' "$PROC_NET" 2>/dev/null)
     fi
     echo "$i"
 }
 
 iface_bytes() {
     local i="$1"
-    awk -F: -v i="$i" '$1 ~ "^ *" i " *$" {split($2,a," "); print a[1], a[9]}' "$PROC_NET" 2>/dev/null
+    awk -F: -v i="$i" '$1 ~ "^ *" i " *$" {n=$2; gsub(/^ +/,"",n); split(n,a," "); print a[1], a[9]}' "$PROC_NET" 2>/dev/null
 }
 
 cmd_summary() {
