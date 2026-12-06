@@ -8,6 +8,7 @@
 #   sigmaos-vnstat daily [IFACE]       Daily breakdown
 #   sigmaos-vnstat monthly [IFACE]     Monthly breakdown
 #   sigmaos-vnstat live [IFACE]        Live rate (2s sample)
+#   sigmaos-vnstat --json              JSON output for live mode
 #   -h, --help                         Show this help
 #
 # Requires vnstat daemon for history; live mode uses /proc/net/dev.
@@ -73,16 +74,23 @@ cmd_monthly() {
 }
 
 cmd_live() {
-    local i; i=$(pick_iface "${1:-}")
+    local json=0 i=""
+    for a in "$@"; do
+        [[ "$a" == "--json" || "$a" == "json" ]] && json=1 || i="$a"
+    done
+    i=$(pick_iface "$i")
     [[ -n "$i" ]] || { echo "$PROG: no interface found" >&2; return 1; }
     local r1 t1 r2 t2
     r1=$(iface_bytes "$i" | awk '{print $1}'); t1=$(iface_bytes "$i" | awk '{print $2}')
     sleep 2
     r2=$(iface_bytes "$i" | awk '{print $1}'); t2=$(iface_bytes "$i" | awk '{print $2}')
-    awk -v rx="$r1 $r2" -v tx="$t1 $t2" 'BEGIN{
+    awk -v rx="$r1 $r2" -v tx="$t1 $t2" -v i="$i" -v json="$json" 'BEGIN{
         split(rx,a," "); split(tx,b," ");
         dr=(a[2]-a[1])*8/2/1e6; dt=(b[2]-b[1])*8/2/1e6;
-        printf "%s RX %.2f Mbps  TX %.2f Mbps\n", "'$i'", dr, dt }'
+        if (json==1)
+            printf "{\"iface\":\"%s\",\"rx_mbps\":%.3f,\"tx_mbps\":%.3f}\n", i, dr, dt
+        else
+            printf "%s RX %.2f Mbps  TX %.2f Mbps\n", i, dr, dt }'
 }
 
 case "${1:-summary}" in
@@ -90,6 +98,7 @@ case "${1:-summary}" in
     daily)   shift; cmd_daily "$@" ;;
     monthly) shift; cmd_monthly "$@" ;;
     live)    shift; cmd_live "$@" ;;
+    --json)  shift; cmd_live "${1:-}" --json ;;
     -h|--help|help) usage; exit 0 ;;
     "")      cmd_summary ;;
     *) echo "$PROG: unknown command: $1" >&2; usage >&2; exit 1 ;;
