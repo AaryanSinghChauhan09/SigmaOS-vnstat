@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# sigmaos-vnstat — network traffic accounting for SigmaOS.
+# Per-interface bandwidth usage over time (daily/monthly/yearly).
+# Inspired by vnstat(1), darkstat, and GNOME Usage bandwidth graphs.
+#
+# Commands:
+#   sigmaos-vnstat summary [IFACE]     Total traffic summary
+#   sigmaos-vnstat daily [IFACE]       Daily breakdown
+#   sigmaos-vnstat monthly [IFACE]     Monthly breakdown
+#   sigmaos-vnstat live [IFACE]        Live rate (2s sample)
+#   -h, --help                         Show this help
+#
+# Requires vnstat daemon for history; live mode uses /proc/net/dev.
+# Exit code: 0 ok, 1 usage.
+
+set -u
+PROG="sigmaos-vnstat"
+VNSTAT="${SIGMAOS_VNSTAT:-vnstat}"
+IFACE="${SIGMAOS_IFACE:-}"
+PROC_NET="/proc/net/dev"
+
+usage() {
+    cat <<EOF
+Usage: $PROG <command> [IFACE]
+
+  summary [IFACE]    Total RX/TX summary
+  daily [IFACE]      Daily traffic
+  monthly [IFACE]    Monthly traffic
+  live [IFACE]       Live throughput (2s)
+  -h, --help         Show this help
+EOF
+}
+
+pick_iface() {
+    local i="${1:-$IFACE}"
+    if [[ -z "$i" ]]; then
+        i=$(awk -F: 'NR>2 {n=$1; gsub(/ /,"",n); if (n != "lo" && n !~ /^(sit|ip6|docker|veth|br-|virbr)/) {print n; exit}}' "$PROC_NET" 2>/dev/null)
+    fi
+    echo "$i"
+}
+
+iface_bytes() {
+    local i="$1"
+    awk -F: -v i="$i" '$1 ~ "^ *" i " *$" {split($2,a," "); print a[1], a[9]}' "$PROC_NET" 2>/dev/null
+}
+
+cmd_summary() {
+    if command -v "$VNSTAT" >/dev/null 2>&1; then
+        "$VNSTAT" -i "$(pick_iface "${1:-}")" 2>/dev/null | head -15
+    else
+        local i; i=$(pick_iface "${1:-}")
+        local b; b=$(iface_bytes "$i")
+        [[ -n "$b" ]] && echo "$PROG: $i RX/TX bytes (since boot): $b" || echo "$PROG: no data for $i"
+    fi
+}
+
+cmd_daily() {
+    command -v "$VNSTAT" >/dev/null 2>&1 || {
+        echo "$PROG: vnstat not installed (history needs daemon)" >&2; return 2; }
+    "$VNSTAT" -d -i "$(pick_iface "${1:-}")" 2>/dev/null | head -15
+}
+
+cmd_monthly() {
+    command -v "$VNSTAT" >/dev/null 2>&1 || {
+        echo "$PROG: vnstat not installed" >&2; return 2; }
+    "$VNSTAT" -m -i "$(pick_iface "${1:-}")" 2>/dev/null | head -15
+}
+
+cmd_live() {
+    local i; i=$(pick_iface "${1:-}")
+    [[ -n "$i" ]] || { echo "$PROG: no interface found" >&2; return 1; }
+    local r1 t1 r2 t2
+    r1=$(iface_bytes "$i" | awk '{print $1}'); t1=$(iface_bytes "$i" | awk '{print $2}')
+    sleep 2
+    r2=$(iface_bytes "$i" | awk '{print $1}'); t2=$(iface_bytes "$i" | awk '{print $2}')
+    awk -v rx="$r1 $r2" -v tx="$t1 $t2" 'BEGIN{
+        split(rx,a," "); split(tx,b," ");
+        dr=(a[2]-a[1])*8/2/1e6; dt=(b[2]-b[1])*8/2/1e6;
+        printf "%s RX %.2f Mbps  TX %.2f Mbps\n", "'$i'", dr, dt }'
+}
+
+case "${1:-summary}" in
+    summary) shift; cmd_summary "$@" ;;
+    daily)   shift; cmd_daily "$@" ;;
+    monthly) shift; cmd_monthly "$@" ;;
+    live)    shift; cmd_live "$@" ;;
+    -h|--help|help) usage; exit 0 ;;
+    "")      cmd_summary ;;
+    *) echo "$PROG: unknown command: $1" >&2; usage >&2; exit 1 ;;
+esac
