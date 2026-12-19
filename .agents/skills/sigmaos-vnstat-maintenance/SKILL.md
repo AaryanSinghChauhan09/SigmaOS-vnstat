@@ -1,6 +1,6 @@
 ---
 name: sigmaos-vnstat-maintenance
-description: Maintain SigmaOS-vnstat (sigmaos): Network traffic accounting — summary/daily/monthly/live.
+description: "Maintain SigmaOS-vnstat (sigmaos): Network traffic accounting — summary/daily/monthly/live."
 ---
 
 # SigmaOS-vnstat Maintenance & Parity Skill
