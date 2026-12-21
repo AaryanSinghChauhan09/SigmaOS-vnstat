@@ -8,7 +8,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-vnstat
 - **Description:** Network traffic accounting — summary/daily/monthly/live.
-- **Implementation:** Shell tool(s): sigmaos-vnstat
+- **Implementation:** shell tool(s): `sigmaos-vnstat`
 - **Language:** shell · **Maturity:** Stable
 - **Tests:** `tests/` present · **CI workflows:** 1
 - **Last commit:** docs: sync AGENTS.md skills and add missing wiki Home.md (2026-12-20)
