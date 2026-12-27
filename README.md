@@ -2,7 +2,7 @@
 
 - **Description:** Network traffic accounting — summary/daily/monthly/live.
 - **Kind:** system_tool
-- **Language:** Shell · **Maturity:** Stable
+- **Language:** shell · **Maturity:** Stable
 - **Implementation:** shell tool(s): `sigmaos-vnstat`
 - **Tests:** `tests/` present
 - **Provides:** `bandwidth-accounting`
